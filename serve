@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Serve the site over a local HTTP server. ES modules require HTTP — Chrome
+# blocks them on file://. Usage: ./serve [port]   (default port: 8000)
+
+set -euo pipefail
+
+PORT="${1:-8000}"
+cd "$(dirname "$0")"
+
+echo "Serving tiyl at http://localhost:$PORT/"
+exec python3 -m http.server "$PORT"

@@ -1,0 +1,7 @@
+{
+  "name": "tiyl",
+  "version": "0.1.0",
+  "description": "This Is Your Life — random D&D character backstory generator.",
+  "private": true,
+  "type": "module"
+}
