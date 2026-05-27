@@ -429,6 +429,43 @@ document.getElementById("reroll").addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
+// Share — copies the current URL (seed + overrides) to the clipboard.
+// navigator.clipboard requires a secure context (https or localhost); the
+// legacy textarea+execCommand path is the fallback for file:// or plain
+// http hosts.
+async function copyToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch { /* fall through */ }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
+let shareResetTimer = null;
+document.getElementById("share").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const ok = await copyToClipboard(window.location.href);
+  if (shareResetTimer) clearTimeout(shareResetTimer);
+  btn.textContent = ok ? "Copied!" : "Copy failed";
+  btn.classList.toggle("is-success", ok);
+  btn.classList.toggle("is-error", !ok);
+  shareResetTimer = setTimeout(() => {
+    btn.textContent = "Share";
+    btn.classList.remove("is-success", "is-error");
+    shareResetTimer = null;
+  }, 1600);
+});
+
 loadState();
 saveState(); // ensure ?id=... is in the URL even on a fresh load
 render({ animate: true });
