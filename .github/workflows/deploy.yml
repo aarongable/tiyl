@@ -1,0 +1,90 @@
+# Deploys the static site to GitHub Pages on every push to main.
+#
+# Setup: in the repo, go to Settings → Pages → Build and deployment
+# and set Source to "GitHub Actions". Without that, the first
+# deploy-pages run will fail with a permissions error.
+#
+# Pins use major-version tags (@v6) rather than specific patch tags
+# so we pick up patch/minor fixes automatically. The official actions
+# maintain these tags as moving pointers within the major version.
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  # Allow manual re-deploys from the Actions tab (useful for retrying
+  # transient infrastructure failures without making a commit).
+  workflow_dispatch:
+
+# Least-privilege defaults. The deploy job adds only the elevated
+# permissions it actually needs.
+permissions:
+  contents: read
+
+# Pages doesn't allow concurrent deploys. Queue runs in order; never
+# cancel a deploy mid-publish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Build + test the site. Runs untrusted code (tests, repo files)
+  # under minimal permissions; produces the Pages artifact for the
+  # deploy job to consume.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          # No git operations after checkout, so drop the auto-injected
+          # auth token. Limits the blast radius if a later step gets
+          # compromised.
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+
+      # Acts as a deploy gate: if the generator, dice, key-map, or
+      # override logic breaks, the deploy is blocked.
+      - name: Run smoke tests
+        run: node test/smoke.js
+
+      # Stage only the runtime files. Dev-only files (test/,
+      # package.json, serve, chapter.html, CLAUDE.md, .github/) are
+      # left out of the published artifact so they aren't exposed on
+      # the public site.
+      - name: Stage static site
+        run: |
+          mkdir _site
+          cp index.html style.css app.js core.js tables.js _site/
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      # Defaults to uploading from `_site/`, which is what we just
+      # staged — no `path:` input needed.
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+
+  # Deploy the artifact to Pages. Isolated from build so the
+  # elevated id-token: write permission can't be reached by any
+  # earlier step.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write       # required by deploy-pages
+      id-token: write    # required by deploy-pages for OIDC auth
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
